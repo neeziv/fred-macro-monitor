@@ -1,0 +1,108 @@
+================================================================================
+FRED MACROECONOMIC PIPELINE — AUDIT & VERIFICATION LOG
+================================================================================
+Run Timestamp (UTC) : 2026-12-10T02:48:38Z
+Skill Enforced      : .agents/skills/fred-pipeline-auditor/SKILL.md
+Refresh Mode        : FULL HISTORICAL REFRESH (no date truncation, full overwrite)
+
+--------------------------------------------------------------------------------
+1. RAW SERIES INGESTION & MISSING-VALUE AUDIT (FULL HISTORY)
+--------------------------------------------------------------------------------
+Series ID                 : UNRATE
+  Run Timestamp (UTC)     : 2026-12-10T02:48:38Z
+  Source URL              : https://fred.stlouisfed.org/graph/fredgraph.csv?id=UNRATE
+  HTTP Status             : 200
+  Raw Snapshot Path       : data\raw\UNRATE.csv
+  Raw CSV SHA-256         : 2e01edb288c3e74a52da35706133d763ec6b488b56d5edb51a0ef57fa01e7754
+  Full Date Range         : 1948-01-01 to 2026-11-01
+  Total Observations      : 947
+  Missing Value Count     : 1
+  Missing Dates (Full)    : 2025-10-01
+  Window (2000-01-01+) N  : 323
+  Window Missing Count    : 1
+  Window Missing Dates    : 2025-10-01
+
+Series ID                 : CPIAUCSL
+  Run Timestamp (UTC)     : 2026-12-10T02:48:38Z
+  Source URL              : https://fred.stlouisfed.org/graph/fredgraph.csv?id=CPIAUCSL
+  HTTP Status             : 200
+  Raw Snapshot Path       : data\raw\CPIAUCSL.csv
+  Raw CSV SHA-256         : c9be2d4909ffd28d91f07df5d113151b0fe7ba602144ee6fd453d3bc8426efde
+  Full Date Range         : 1947-01-01 to 2026-10-01
+  Total Observations      : 958
+  Missing Value Count     : 1
+  Missing Dates (Full)    : 2025-10-01
+  Window (2000-01-01+) N  : 322
+  Window Missing Count    : 1
+  Window Missing Dates    : 2025-10-01
+
+Series ID                 : FEDFUNDS
+  Run Timestamp (UTC)     : 2026-12-10T02:48:38Z
+  Source URL              : https://fred.stlouisfed.org/graph/fredgraph.csv?id=FEDFUNDS
+  HTTP Status             : 200
+  Raw Snapshot Path       : data\raw\FEDFUNDS.csv
+  Raw CSV SHA-256         : 7e5e2231b51b81124cf04ec3b8bb9c0fa789fa61a18d0de72560683ab8c02849
+  Full Date Range         : 1954-07-01 to 2026-11-01
+  Total Observations      : 869
+  Missing Value Count     : 0
+  Missing Dates (Full)    : None
+  Window (2000-01-01+) N  : 323
+  Window Missing Count    : 0
+  Window Missing Dates    : None
+
+--------------------------------------------------------------------------------
+2. MERGED DATASET MISSING-VALUE AUDIT (2000-01-01 TO LATEST AVAILABLE MONTH)
+--------------------------------------------------------------------------------
+Merged Date Range   : 2000-01-01 to 2026-11-01
+Total Merged Rows   : 323
+Join Type           : OUTER JOIN on observation_date (no rows silently dropped)
+Downstream Handling : Missing values are preserved as blank/NaN in Merged_Data. Summary statistics exclude missing values (dropna) with exact Valid_Obs and Missing_Obs counts logged below and in Summary_Stats.
+
+Column: UNRATE
+  Valid Count   : 322
+  Missing Count : 1
+  Missing Dates : 2025-10-01
+Column: CPIAUCSL
+  Valid Count   : 321
+  Missing Count : 2
+  Missing Dates : 2025-10-01, 2026-11-01
+Column: CPI_YoY_Inflation_Pct
+  Valid Count   : 320
+  Missing Count : 3
+  Missing Dates : 2025-10-01, 2026-10-01, 2026-11-01
+Column: FEDFUNDS
+  Valid Count   : 323
+  Missing Count : 0
+  Missing Dates : None
+
+--------------------------------------------------------------------------------
+3. SUMMARY STATISTICS (ROUNDED TO 4 DECIMAL PLACES)
+--------------------------------------------------------------------------------
+Metric: UNRATE (Unemployment Rate (%))
+  Valid_Obs=322 | Missing_Obs=1 | Latest (2026-11-01)=4.0000
+  Mean=5.5953 | Std_Dev=1.9288 | Min=3.4000 | P25=4.2000 | Median=5.0000 | P75=6.2000 | Max=14.8000
+  MoM_Change=-0.1000 | YoY_Change=-0.5000
+Metric: CPIAUCSL (CPI-U All Items Index)
+  Valid_Obs=321 | Missing_Obs=2 | Latest (2026-10-01)=337.4760
+  Mean=236.2661 | Std_Dev=44.0542 | Min=169.3000 | P25=202.8000 | Median=232.4450 | P75=257.1550 | Max=337.4760
+  MoM_Change=1.1780 | YoY_Change=N/A
+Metric: CPI_YoY_Inflation_Pct (CPI YoY Inflation (%))
+  Valid_Obs=320 | Missing_Obs=3 | Latest (2026-09-01)=3.7173
+  Mean=2.6038 | Std_Dev=1.7148 | Min=-1.9588 | P25=1.6658 | Median=2.4057 | P75=3.3395 | Max=8.9794
+  MoM_Change=0.3642 | YoY_Change=0.6947
+Metric: FEDFUNDS (Effective Federal Funds Rate (%))
+  Valid_Obs=323 | Missing_Obs=0 | Latest (2026-11-01)=3.8800
+  Mean=2.0651 | Std_Dev=2.0202 | Min=0.0500 | P25=0.1500 | Median=1.4200 | P75=3.8800 | Max=6.5400
+  MoM_Change=0.0000 | YoY_Change=0.0000
+
+--------------------------------------------------------------------------------
+4. VERIFICATION CHECKLIST
+--------------------------------------------------------------------------------
+[PASS] Rule 1 — Direct FRED CSV endpoints (fred.stlouisfed.org/graph/fredgraph.csv?id=<SERIES_ID>) with HTTP 200.
+[PASS] Rule 2 — No silent dropping of missing values; exact counts and dates logged above.
+[PASS] Rule 3 — Full historical series refreshed and overwritten on this run.
+[PASS] Rule 4 — All summary statistics rounded to 4 decimal places (0.0000).
+[PASS] Workbook generated : output\macro_tracker.xlsx
+[PASS] Chart generated    : output\macro_chart.png
+[PASS] Audit log written  : output\audit_log.txt
+================================================================================
