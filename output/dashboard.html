@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FRED Macroeconomic Monitor — Interactive Dashboard</title>
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+  <style>
+    :root {
+      --navy: #0f2744;
+      --navy-mid: #1f4e78;
+      --bg: #f3f6fa;
+      --card: #ffffff;
+      --border: #d8e0ea;
+      --text: #1a2433;
+      --muted: #5a6a7e;
+      --nan-bg: #fff3e6;
+      --nan-border: #d97706;
+      --nan-badge-bg: #fee2e2;
+      --nan-badge-text: #b91c1c;
+      --unrate: #1f4e78;
+      --cpi: #c0392b;
+      --fedfunds: #1e8449;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* Top Header */
+    .topbar {
+      background: var(--navy);
+      color: #ffffff;
+      padding: 12px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      border-bottom: 3px solid var(--navy-mid);
+      flex-shrink: 0;
+    }
+
+    .topbar-title h1 {
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+    }
+
+    .topbar-subtitle {
+      font-size: 0.8rem;
+      color: #b8cde3;
+      margin-top: 2px;
+    }
+
+    .kpi-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .kpi-card {
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 6px;
+      padding: 6px 12px;
+      min-width: 140px;
+    }
+
+    .kpi-card.warn {
+      background: rgba(217, 119, 6, 0.25);
+      border-color: rgba(251, 191, 36, 0.55);
+    }
+
+    .kpi-label {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #cbd9e8;
+    }
+
+    .kpi-value {
+      font-size: 1rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      margin-top: 1px;
+    }
+
+    .kpi-meta {
+      font-size: 0.68rem;
+      color: #b8cde3;
+      margin-top: 1px;
+    }
+
+    /* Split-Screen Layout */
+    .split-container {
+      display: grid;
+      grid-template-columns: minmax(470px, 45%) 1fr;
+      gap: 14px;
+      padding: 14px;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .pane {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      box-shadow: 0 1px 3px rgba(15, 39, 68, 0.06);
+      overflow: hidden;
+    }
+
+    .pane-header {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      background: #f8fafd;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .pane-title {
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: var(--navy);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 600;
+    }
+
+    .pill-info {
+      background: #e6eef8;
+      color: var(--navy-mid);
+    }
+
+    .pill-warn {
+      background: var(--nan-badge-bg);
+      color: var(--nan-badge-text);
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.8rem;
+    }
+
+    .controls label {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      user-select: none;
+      color: var(--text);
+      font-weight: 500;
+    }
+
+    .search-input {
+      padding: 4px 8px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      font-size: 0.78rem;
+      width: 112px;
+      outline: none;
+    }
+
+    .search-input:focus {
+      border-color: var(--navy-mid);
+    }
+
+    .sort-btn {
+      padding: 4px 9px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      background: #ffffff;
+      color: var(--navy);
+      font-size: 0.76rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .sort-btn:hover {
+      background: #edf3fa;
+    }
+
+    /* Left Pane: Scrollable Table */
+    .table-scroll {
+      flex: 1;
+      overflow: auto;
+      min-height: 0;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.81rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    thead th {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      background: var(--navy-mid);
+      color: #ffffff;
+      font-weight: 600;
+      text-align: right;
+      padding: 8px 10px;
+      border-bottom: 2px solid var(--navy);
+      white-space: nowrap;
+    }
+
+    thead th:first-child,
+    thead th:last-child {
+      text-align: center;
+    }
+
+    tbody td {
+      padding: 6px 10px;
+      border-bottom: 1px solid #ebeff5;
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    tbody td:first-child {
+      text-align: center;
+      font-weight: 600;
+      color: var(--navy);
+    }
+
+    tbody td:last-child {
+      text-align: center;
+    }
+
+    tbody tr:nth-child(even) {
+      background: #f9fbfd;
+    }
+
+    tbody tr:hover {
+      background: #eef4fb;
+    }
+
+    tbody tr.nan-row {
+      background: var(--nan-bg) !important;
+    }
+
+    tbody tr.nan-row td:first-child {
+      border-left: 4px solid var(--nan-border);
+    }
+
+    .nan-badge {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: var(--nan-badge-bg);
+      color: var(--nan-badge-text);
+      font-weight: 700;
+      font-size: 0.74rem;
+      letter-spacing: 0.02em;
+    }
+
+    .flag-ok {
+      color: #1e8449;
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+
+    .flag-nan {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: #fef3c7;
+      border: 1px solid #f59e0b;
+      color: #92400e;
+      font-size: 0.72rem;
+      font-weight: 700;
+    }
+
+    /* Right Pane: Plotly Chart & Series Toggles */
+    .series-toggle-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .series-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #ffffff;
+      cursor: pointer;
+      font-size: 0.8rem;
+      font-weight: 600;
+      user-select: none;
+    }
+
+    .series-toggle input {
+      cursor: pointer;
+      accent-color: var(--navy-mid);
+    }
+
+    .swatch {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    .chart-wrap {
+      flex: 1;
+      min-height: 0;
+      padding: 8px 10px 6px 6px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    #macro-chart {
+      width: 100%;
+      flex: 1;
+      min-height: 360px;
+    }
+
+    .pane-footer {
+      padding: 7px 14px;
+      border-top: 1px solid var(--border);
+      background: #f8fafd;
+      font-size: 0.74rem;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    @media (max-width: 980px) {
+      body {
+        height: auto;
+        overflow: auto;
+      }
+      .split-container {
+        grid-template-columns: 1fr;
+      }
+      .table-scroll {
+        max-height: 55vh;
+      }
+      #macro-chart {
+        min-height: 440px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-title">
+      <h1>FRED Macroeconomic Monitor</h1>
+      <div class="topbar-subtitle" id="header-subtitle">Loading embedded FRED dataset...</div>
+    </div>
+    <div class="kpi-strip" id="kpi-strip"></div>
+  </header>
+
+  <main class="split-container">
+    <!-- Left Pane: Scrollable Monthly Table -->
+    <section class="pane" aria-label="Monthly Macroeconomic Data Table">
+      <div class="pane-header">
+        <div class="pane-title">
+          <span>Monthly Observations</span>
+          <span class="pill pill-info" id="row-count-pill">0 rows</span>
+          <span class="pill pill-warn" id="nan-count-pill">0 NaN rows</span>
+        </div>
+        <div class="controls">
+          <input
+            type="text"
+            id="date-filter"
+            class="search-input"
+            placeholder="Filter YYYY-MM"
+            aria-label="Filter rows by date"
+          />
+          <label title="Show only months containing at least one missing (NaN) value">
+            <input type="checkbox" id="nan-only-toggle" />
+            NaN rows only
+          </label>
+          <button type="button" id="sort-toggle" class="sort-btn">Sort: Newest first</button>
+        </div>
+      </div>
+
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>UNRATE (%)</th>
+              <th>CPIAUCSL</th>
+              <th>CPI YoY (%)</th>
+              <th>FEDFUNDS (%)</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="table-body"></tbody>
+        </table>
+      </div>
+
+      <div class="pane-footer">
+        <span>All numeric values displayed to 4 decimal places. Rows with any missing observation are highlighted and flagged.</span>
+        <span id="visible-count-label"></span>
+      </div>
+    </section>
+
+    <!-- Right Pane: Interactive Plotly Chart -->
+    <section class="pane" aria-label="Interactive Macroeconomic Time-Series Chart">
+      <div class="pane-header">
+        <div class="pane-title">Interactive Time-Series Comparison</div>
+        <div class="series-toggle-group" role="group" aria-label="Toggle chart series">
+          <label class="series-toggle">
+            <input type="checkbox" id="toggle-UNRATE" data-series="UNRATE" checked />
+            <span class="swatch" style="background: var(--unrate);"></span>
+            UNRATE
+          </label>
+          <label class="series-toggle">
+            <input type="checkbox" id="toggle-CPI_YoY_Inflation_Pct" data-series="CPI_YoY_Inflation_Pct" checked />
+            <span class="swatch" style="background: var(--cpi);"></span>
+            CPI_YoY_Inflation_Pct
+          </label>
+          <label class="series-toggle">
+            <input type="checkbox" id="toggle-FEDFUNDS" data-series="FEDFUNDS" checked />
+            <span class="swatch" style="background: var(--fedfunds);"></span>
+            FEDFUNDS
+          </label>
+        </div>
+      </div>
+
+      <div class="chart-wrap">
+        <div id="macro-chart"></div>
+      </div>
+
+      <div class="pane-footer">
+        <span>Source: FRED Direct CSV Endpoints (UNRATE, CPIAUCSL, FEDFUNDS) &bull; Gaps reflect true missing values (connectgaps: false).</span>
+        <span>Use toolbar or drag to zoom &bull; Double-click chart to reset</span>
+      </div>
+    </section>
+  </main>
+
+  <!-- Self-contained embedded JSON payload (no local HTTP server required) -->
+  <script id="macro-data" type="application/json">{"generated_at_utc": "2026-12-10T03:25:40Z", "date_start": "2000-01-01", "date_end": "2026-11-01", "row_count": 323, "flagged_row_count": 3, "summary": [{"Metric": "UNRATE", "Description": "Unemployment Rate (%)", "Units": "%", "Valid_Obs": 322, "Missing_Obs": 1, "Mean": 5.5953, "Std_Dev": 1.9288, "Min": 3.4, "P25": 4.2, "Median": 5.0, "P75": 6.2, "Max": 14.8, "Latest_Date": "2026-11-01", "Latest_Value": 4.0, "MoM_Change": -0.1, "YoY_Change": -0.5}, {"Metric": "CPIAUCSL", "Description": "CPI-U All Items Index", "Units": "Index (1982-84=100)", "Valid_Obs": 321, "Missing_Obs": 2, "Mean": 236.2661, "Std_Dev": 44.0542, "Min": 169.3, "P25": 202.8, "Median": 232.445, "P75": 257.155, "Max": 337.476, "Latest_Date": "2026-10-01", "Latest_Value": 337.476, "MoM_Change": 1.178, "YoY_Change": null}, {"Metric": "CPI_YoY_Inflation_Pct", "Description": "CPI YoY Inflation (%)", "Units": "% YoY", "Valid_Obs": 320, "Missing_Obs": 3, "Mean": 2.6038, "Std_Dev": 1.7148, "Min": -1.9588, "P25": 1.6658, "Median": 2.4057, "P75": 3.3395, "Max": 8.9794, "Latest_Date": "2026-09-01", "Latest_Value": 3.7173, "MoM_Change": 0.3642, "YoY_Change": 0.6947}, {"Metric": "FEDFUNDS", "Description": "Effective Federal Funds Rate (%)", "Units": "%", "Valid_Obs": 323, "Missing_Obs": 0, "Mean": 2.0651, "Std_Dev": 2.0202, "Min": 0.05, "P25": 0.15, "Median": 1.42, "P75": 3.88, "Max": 6.54, "Latest_Date": "2026-11-01", "Latest_Value": 3.88, "MoM_Change": 0.0, "YoY_Change": 0.0}], "rows": [{"date": "2000-01-01", "UNRATE": 4.0, "CPIAUCSL": 169.3, "CPI_YoY_Inflation_Pct": 2.793, "FEDFUNDS": 5.45, "has_nan": false, "missing_cols": []}, {"date": "2000-02-01", "UNRATE": 4.1, "CPIAUCSL": 170.0, "CPI_YoY_Inflation_Pct": 3.218, "FEDFUNDS": 5.73, "has_nan": false, "missing_cols": []}, {"date": "2000-03-01", "UNRATE": 4.0, "CPIAUCSL": 171.0, "CPI_YoY_Inflation_Pct": 3.7621, "FEDFUNDS": 5.85, "has_nan": false, "missing_cols": []}, {"date": "2000-04-01", "UNRATE": 3.8, "CPIAUCSL": 170.9, "CPI_YoY_Inflation_Pct": 3.0139, "FEDFUNDS": 6.02, "has_nan": false, "missing_cols": []}, {"date": "2000-05-01", "UNRATE": 4.0, "CPIAUCSL": 171.2, "CPI_YoY_Inflation_Pct": 3.1325, "FEDFUNDS": 6.27, "has_nan": false, "missing_cols": []}, {"date": "2000-06-01", "UNRATE": 4.0, "CPIAUCSL": 172.2, "CPI_YoY_Inflation_Pct": 3.7349, "FEDFUNDS": 6.53, "has_nan": false, "missing_cols": []}, {"date": "2000-07-01", "UNRATE": 4.0, "CPIAUCSL": 172.7, "CPI_YoY_Inflation_Pct": 3.5993, "FEDFUNDS": 6.54, "has_nan": false, "missing_cols": []}, {"date": "2000-08-01", "UNRATE": 4.1, "CPIAUCSL": 172.7, "CPI_YoY_Inflation_Pct": 3.3513, "FEDFUNDS": 6.5, "has_nan": false, "missing_cols": []}, {"date": "2000-09-01", "UNRATE": 3.9, "CPIAUCSL": 173.6, "CPI_YoY_Inflation_Pct": 3.4565, "FEDFUNDS": 6.52, "has_nan": false, "missing_cols": []}, {"date": "2000-10-01", "UNRATE": 3.9, "CPIAUCSL": 173.9, "CPI_YoY_Inflation_Pct": 3.4503, "FEDFUNDS": 6.51, "has_nan": false, "missing_cols": []}, {"date": "2000-11-01", "UNRATE": 3.9, "CPIAUCSL": 174.2, "CPI_YoY_Inflation_Pct": 3.4442, "FEDFUNDS": 6.51, "has_nan": false, "missing_cols": []}, {"date": "2000-12-01", "UNRATE": 3.9, "CPIAUCSL": 174.6, "CPI_YoY_Inflation_Pct": 3.436, "FEDFUNDS": 6.4, "has_nan": false, "missing_cols": []}, {"date": "2001-01-01", "UNRATE": 4.2, "CPIAUCSL": 175.6, "CPI_YoY_Inflation_Pct": 3.7212, "FEDFUNDS": 5.98, "has_nan": false, "missing_cols": []}, {"date": "2001-02-01", "UNRATE": 4.2, "CPIAUCSL": 176.0, "CPI_YoY_Inflation_Pct": 3.5294, "FEDFUNDS": 5.49, "has_nan": false, "missing_cols": []}, {"date": "2001-03-01", "UNRATE": 4.3, "CPIAUCSL": 176.1, "CPI_YoY_Inflation_Pct": 2.9825, "FEDFUNDS": 5.31, "has_nan": false, "missing_cols": []}, {"date": "2001-04-01", "UNRATE": 4.4, "CPIAUCSL": 176.4, "CPI_YoY_Inflation_Pct": 3.2183, "FEDFUNDS": 4.8, "has_nan": false, "missing_cols": []}, {"date": "2001-05-01", "UNRATE": 4.3, "CPIAUCSL": 177.3, "CPI_YoY_Inflation_Pct": 3.5631, "FEDFUNDS": 4.21, "has_nan": false, "missing_cols": []}, {"date": "2001-06-01", "UNRATE": 4.5, "CPIAUCSL": 177.7, "CPI_YoY_Inflation_Pct": 3.194, "FEDFUNDS": 3.97, "has_nan": false, "missing_cols": []}, {"date": "2001-07-01", "UNRATE": 4.6, "CPIAUCSL": 177.4, "CPI_YoY_Inflation_Pct": 2.7215, "FEDFUNDS": 3.77, "has_nan": false, "missing_cols": []}, {"date": "2001-08-01", "UNRATE": 4.9, "CPIAUCSL": 177.4, "CPI_YoY_Inflation_Pct": 2.7215, "FEDFUNDS": 3.65, "has_nan": false, "missing_cols": []}, {"date": "2001-09-01", "UNRATE": 5.0, "CPIAUCSL": 178.1, "CPI_YoY_Inflation_Pct": 2.5922, "FEDFUNDS": 3.07, "has_nan": false, "missing_cols": []}, {"date": "2001-10-01", "UNRATE": 5.3, "CPIAUCSL": 177.6, "CPI_YoY_Inflation_Pct": 2.1277, "FEDFUNDS": 2.49, "has_nan": false, "missing_cols": []}, {"date": "2001-11-01", "UNRATE": 5.5, "CPIAUCSL": 177.5, "CPI_YoY_Inflation_Pct": 1.8944, "FEDFUNDS": 2.09, "has_nan": false, "missing_cols": []}, {"date": "2001-12-01", "UNRATE": 5.7, "CPIAUCSL": 177.4, "CPI_YoY_Inflation_Pct": 1.6037, "FEDFUNDS": 1.82, "has_nan": false, "missing_cols": []}, {"date": "2002-01-01", "UNRATE": 5.7, "CPIAUCSL": 177.7, "CPI_YoY_Inflation_Pct": 1.1959, "FEDFUNDS": 1.73, "has_nan": false, "missing_cols": []}, {"date": "2002-02-01", "UNRATE": 5.7, "CPIAUCSL": 178.0, "CPI_YoY_Inflation_Pct": 1.1364, "FEDFUNDS": 1.74, "has_nan": false, "missing_cols": []}, {"date": "2002-03-01", "UNRATE": 5.7, "CPIAUCSL": 178.5, "CPI_YoY_Inflation_Pct": 1.3629, "FEDFUNDS": 1.73, "has_nan": false, "missing_cols": []}, {"date": "2002-04-01", "UNRATE": 5.9, "CPIAUCSL": 179.3, "CPI_YoY_Inflation_Pct": 1.644, "FEDFUNDS": 1.75, "has_nan": false, "missing_cols": []}, {"date": "2002-05-01", "UNRATE": 5.8, "CPIAUCSL": 179.5, "CPI_YoY_Inflation_Pct": 1.2408, "FEDFUNDS": 1.75, "has_nan": false, "missing_cols": []}, {"date": "2002-06-01", "UNRATE": 5.8, "CPIAUCSL": 179.6, "CPI_YoY_Inflation_Pct": 1.0692, "FEDFUNDS": 1.75, "has_nan": false, "missing_cols": []}, {"date": "2002-07-01", "UNRATE": 5.8, "CPIAUCSL": 180.0, "CPI_YoY_Inflation_Pct": 1.4656, "FEDFUNDS": 1.73, "has_nan": false, "missing_cols": []}, {"date": "2002-08-01", "UNRATE": 5.7, "CPIAUCSL": 180.5, "CPI_YoY_Inflation_Pct": 1.7475, "FEDFUNDS": 1.74, "has_nan": false, "missing_cols": []}, {"date": "2002-09-01", "UNRATE": 5.7, "CPIAUCSL": 180.8, "CPI_YoY_Inflation_Pct": 1.516, "FEDFUNDS": 1.75, "has_nan": false, "missing_cols": []}, {"date": "2002-10-01", "UNRATE": 5.7, "CPIAUCSL": 181.2, "CPI_YoY_Inflation_Pct": 2.027, "FEDFUNDS": 1.75, "has_nan": false, "missing_cols": []}, {"date": "2002-11-01", "UNRATE": 5.9, "CPIAUCSL": 181.5, "CPI_YoY_Inflation_Pct": 2.2535, "FEDFUNDS": 1.34, "has_nan": false, "missing_cols": []}, {"date": "2002-12-01", "UNRATE": 6.0, "CPIAUCSL": 181.8, "CPI_YoY_Inflation_Pct": 2.4803, "FEDFUNDS": 1.24, "has_nan": false, "missing_cols": []}, {"date": "2003-01-01", "UNRATE": 5.8, "CPIAUCSL": 182.6, "CPI_YoY_Inflation_Pct": 2.7575, "FEDFUNDS": 1.24, "has_nan": false, "missing_cols": []}, {"date": "2003-02-01", "UNRATE": 5.9, "CPIAUCSL": 183.6, "CPI_YoY_Inflation_Pct": 3.1461, "FEDFUNDS": 1.26, "has_nan": false, "missing_cols": []}, {"date": "2003-03-01", "UNRATE": 5.9, "CPIAUCSL": 183.9, "CPI_YoY_Inflation_Pct": 3.0252, "FEDFUNDS": 1.25, "has_nan": false, "missing_cols": []}, {"date": "2003-04-01", "UNRATE": 6.0, "CPIAUCSL": 183.2, "CPI_YoY_Inflation_Pct": 2.1751, "FEDFUNDS": 1.26, "has_nan": false, "missing_cols": []}, {"date": "2003-05-01", "UNRATE": 6.1, "CPIAUCSL": 182.9, "CPI_YoY_Inflation_Pct": 1.8942, "FEDFUNDS": 1.26, "has_nan": false, "missing_cols": []}, {"date": "2003-06-01", "UNRATE": 6.3, "CPIAUCSL": 183.1, "CPI_YoY_Inflation_Pct": 1.9488, "FEDFUNDS": 1.22, "has_nan": false, "missing_cols": []}, {"date": "2003-07-01", "UNRATE": 6.2, "CPIAUCSL": 183.7, "CPI_YoY_Inflation_Pct": 2.0556, "FEDFUNDS": 1.01, "has_nan": false, "missing_cols": []}, {"date": "2003-08-01", "UNRATE": 6.1, "CPIAUCSL": 184.5, "CPI_YoY_Inflation_Pct": 2.2161, "FEDFUNDS": 1.03, "has_nan": false, "missing_cols": []}, {"date": "2003-09-01", "UNRATE": 6.1, "CPIAUCSL": 185.1, "CPI_YoY_Inflation_Pct": 2.3783, "FEDFUNDS": 1.01, "has_nan": false, "missing_cols": []}, {"date": "2003-10-01", "UNRATE": 6.0, "CPIAUCSL": 184.9, "CPI_YoY_Inflation_Pct": 2.0419, "FEDFUNDS": 1.01, "has_nan": false, "missing_cols": []}, {"date": "2003-11-01", "UNRATE": 5.8, "CPIAUCSL": 185.0, "CPI_YoY_Inflation_Pct": 1.9284, "FEDFUNDS": 1.0, "has_nan": false, "missing_cols": []}, {"date": "2003-12-01", "UNRATE": 5.7, "CPIAUCSL": 185.5, "CPI_YoY_Inflation_Pct": 2.0352, "FEDFUNDS": 0.98, "has_nan": false, "missing_cols": []}, {"date": "2004-01-01", "UNRATE": 5.7, "CPIAUCSL": 186.3, "CPI_YoY_Inflation_Pct": 2.0263, "FEDFUNDS": 1.0, "has_nan": false, "missing_cols": []}, {"date": "2004-02-01", "UNRATE": 5.6, "CPIAUCSL": 186.7, "CPI_YoY_Inflation_Pct": 1.6885, "FEDFUNDS": 1.01, "has_nan": false, "missing_cols": []}, {"date": "2004-03-01", "UNRATE": 5.8, "CPIAUCSL": 187.1, "CPI_YoY_Inflation_Pct": 1.7401, "FEDFUNDS": 1.0, "has_nan": false, "missing_cols": []}, {"date": "2004-04-01", "UNRATE": 5.6, "CPIAUCSL": 187.4, "CPI_YoY_Inflation_Pct": 2.2926, "FEDFUNDS": 1.0, "has_nan": false, "missing_cols": []}, {"date": "2004-05-01", "UNRATE": 5.6, "CPIAUCSL": 188.2, "CPI_YoY_Inflation_Pct": 2.8978, "FEDFUNDS": 1.0, "has_nan": false, "missing_cols": []}, {"date": "2004-06-01", "UNRATE": 5.6, "CPIAUCSL": 188.9, "CPI_YoY_Inflation_Pct": 3.1677, "FEDFUNDS": 1.03, "has_nan": false, "missing_cols": []}, {"date": "2004-07-01", "UNRATE": 5.5, "CPIAUCSL": 189.1, "CPI_YoY_Inflation_Pct": 2.9396, "FEDFUNDS": 1.26, "has_nan": false, "missing_cols": []}, {"date": "2004-08-01", "UNRATE": 5.4, "CPIAUCSL": 189.2, "CPI_YoY_Inflation_Pct": 2.5474, "FEDFUNDS": 1.43, "has_nan": false, "missing_cols": []}, {"date": "2004-09-01", "UNRATE": 5.4, "CPIAUCSL": 189.8, "CPI_YoY_Inflation_Pct": 2.5392, "FEDFUNDS": 1.61, "has_nan": false, "missing_cols": []}, {"date": "2004-10-01", "UNRATE": 5.5, "CPIAUCSL": 190.8, "CPI_YoY_Inflation_Pct": 3.1909, "FEDFUNDS": 1.76, "has_nan": false, "missing_cols": []}, {"date": "2004-11-01", "UNRATE": 5.4, "CPIAUCSL": 191.7, "CPI_YoY_Inflation_Pct": 3.6216, "FEDFUNDS": 1.93, "has_nan": false, "missing_cols": []}, {"date": "2004-12-01", "UNRATE": 5.4, "CPIAUCSL": 191.7, "CPI_YoY_Inflation_Pct": 3.3423, "FEDFUNDS": 2.16, "has_nan": false, "missing_cols": []}, {"date": "2005-01-01", "UNRATE": 5.3, "CPIAUCSL": 191.6, "CPI_YoY_Inflation_Pct": 2.8449, "FEDFUNDS": 2.28, "has_nan": false, "missing_cols": []}, {"date": "2005-02-01", "UNRATE": 5.4, "CPIAUCSL": 192.4, "CPI_YoY_Inflation_Pct": 3.053, "FEDFUNDS": 2.5, "has_nan": false, "missing_cols": []}, {"date": "2005-03-01", "UNRATE": 5.2, "CPIAUCSL": 193.1, "CPI_YoY_Inflation_Pct": 3.2068, "FEDFUNDS": 2.63, "has_nan": false, "missing_cols": []}, {"date": "2005-04-01", "UNRATE": 5.2, "CPIAUCSL": 193.7, "CPI_YoY_Inflation_Pct": 3.3618, "FEDFUNDS": 2.79, "has_nan": false, "missing_cols": []}, {"date": "2005-05-01", "UNRATE": 5.1, "CPIAUCSL": 193.6, "CPI_YoY_Inflation_Pct": 2.8693, "FEDFUNDS": 3.0, "has_nan": false, "missing_cols": []}, {"date": "2005-06-01", "UNRATE": 5.0, "CPIAUCSL": 193.7, "CPI_YoY_Inflation_Pct": 2.541, "FEDFUNDS": 3.04, "has_nan": false, "missing_cols": []}, {"date": "2005-07-01", "UNRATE": 5.0, "CPIAUCSL": 194.9, "CPI_YoY_Inflation_Pct": 3.0672, "FEDFUNDS": 3.26, "has_nan": false, "missing_cols": []}, {"date": "2005-08-01", "UNRATE": 4.9, "CPIAUCSL": 196.1, "CPI_YoY_Inflation_Pct": 3.6469, "FEDFUNDS": 3.5, "has_nan": false, "missing_cols": []}, {"date": "2005-09-01", "UNRATE": 5.0, "CPIAUCSL": 198.8, "CPI_YoY_Inflation_Pct": 4.7418, "FEDFUNDS": 3.62, "has_nan": false, "missing_cols": []}, {"date": "2005-10-01", "UNRATE": 5.0, "CPIAUCSL": 199.1, "CPI_YoY_Inflation_Pct": 4.3501, "FEDFUNDS": 3.78, "has_nan": false, "missing_cols": []}, {"date": "2005-11-01", "UNRATE": 5.0, "CPIAUCSL": 198.1, "CPI_YoY_Inflation_Pct": 3.3385, "FEDFUNDS": 4.0, "has_nan": false, "missing_cols": []}, {"date": "2005-12-01", "UNRATE": 4.9, "CPIAUCSL": 198.1, "CPI_YoY_Inflation_Pct": 3.3385, "FEDFUNDS": 4.16, "has_nan": false, "missing_cols": []}, {"date": "2006-01-01", "UNRATE": 4.7, "CPIAUCSL": 199.3, "CPI_YoY_Inflation_Pct": 4.0188, "FEDFUNDS": 4.29, "has_nan": false, "missing_cols": []}, {"date": "2006-02-01", "UNRATE": 4.8, "CPIAUCSL": 199.4, "CPI_YoY_Inflation_Pct": 3.6383, "FEDFUNDS": 4.49, "has_nan": false, "missing_cols": []}, {"date": "2006-03-01", "UNRATE": 4.7, "CPIAUCSL": 199.7, "CPI_YoY_Inflation_Pct": 3.4179, "FEDFUNDS": 4.59, "has_nan": false, "missing_cols": []}, {"date": "2006-04-01", "UNRATE": 4.7, "CPIAUCSL": 200.7, "CPI_YoY_Inflation_Pct": 3.6138, "FEDFUNDS": 4.79, "has_nan": false, "missing_cols": []}, {"date": "2006-05-01", "UNRATE": 4.6, "CPIAUCSL": 201.3, "CPI_YoY_Inflation_Pct": 3.9773, "FEDFUNDS": 4.94, "has_nan": false, "missing_cols": []}, {"date": "2006-06-01", "UNRATE": 4.6, "CPIAUCSL": 201.8, "CPI_YoY_Inflation_Pct": 4.1817, "FEDFUNDS": 4.99, "has_nan": false, "missing_cols": []}, {"date": "2006-07-01", "UNRATE": 4.7, "CPIAUCSL": 202.9, "CPI_YoY_Inflation_Pct": 4.1047, "FEDFUNDS": 5.24, "has_nan": false, "missing_cols": []}, {"date": "2006-08-01", "UNRATE": 4.7, "CPIAUCSL": 203.8, "CPI_YoY_Inflation_Pct": 3.9266, "FEDFUNDS": 5.25, "has_nan": false, "missing_cols": []}, {"date": "2006-09-01", "UNRATE": 4.5, "CPIAUCSL": 202.8, "CPI_YoY_Inflation_Pct": 2.0121, "FEDFUNDS": 5.25, "has_nan": false, "missing_cols": []}, {"date": "2006-10-01", "UNRATE": 4.4, "CPIAUCSL": 201.9, "CPI_YoY_Inflation_Pct": 1.4063, "FEDFUNDS": 5.25, "has_nan": false, "missing_cols": []}, {"date": "2006-11-01", "UNRATE": 4.5, "CPIAUCSL": 202.0, "CPI_YoY_Inflation_Pct": 1.9687, "FEDFUNDS": 5.25, "has_nan": false, "missing_cols": []}, {"date": "2006-12-01", "UNRATE": 4.4, "CPIAUCSL": 203.1, "CPI_YoY_Inflation_Pct": 2.524, "FEDFUNDS": 5.24, "has_nan": false, "missing_cols": []}, {"date": "2007-01-01", "UNRATE": 4.6, "CPIAUCSL": 203.437, "CPI_YoY_Inflation_Pct": 2.0758, "FEDFUNDS": 5.25, "has_nan": false, "missing_cols": []}, {"date": "2007-02-01", "UNRATE": 4.5, "CPIAUCSL": 204.226, "CPI_YoY_Inflation_Pct": 2.4203, "FEDFUNDS": 5.26, "has_nan": false, "missing_cols": []}, {"date": "2007-03-01", "UNRATE": 4.4, "CPIAUCSL": 205.288, "CPI_YoY_Inflation_Pct": 2.7982, "FEDFUNDS": 5.26, "has_nan": false, "missing_cols": []}, {"date": "2007-04-01", "UNRATE": 4.5, "CPIAUCSL": 205.904, "CPI_YoY_Inflation_Pct": 2.5929, "FEDFUNDS": 5.25, "has_nan": false, "missing_cols": []}, {"date": "2007-05-01", "UNRATE": 4.4, "CPIAUCSL": 206.755, "CPI_YoY_Inflation_Pct": 2.7099, "FEDFUNDS": 5.25, "has_nan": false, "missing_cols": []}, {"date": "2007-06-01", "UNRATE": 4.6, "CPIAUCSL": 207.234, "CPI_YoY_Inflation_Pct": 2.6928, "FEDFUNDS": 5.25, "has_nan": false, "missing_cols": []}, {"date": "2007-07-01", "UNRATE": 4.7, "CPIAUCSL": 207.603, "CPI_YoY_Inflation_Pct": 2.3179, "FEDFUNDS": 5.26, "has_nan": false, "missing_cols": []}, {"date": "2007-08-01", "UNRATE": 4.6, "CPIAUCSL": 207.667, "CPI_YoY_Inflation_Pct": 1.8974, "FEDFUNDS": 5.02, "has_nan": false, "missing_cols": []}, {"date": "2007-09-01", "UNRATE": 4.7, "CPIAUCSL": 208.547, "CPI_YoY_Inflation_Pct": 2.8338, "FEDFUNDS": 4.94, "has_nan": false, "missing_cols": []}, {"date": "2007-10-01", "UNRATE": 4.7, "CPIAUCSL": 209.19, "CPI_YoY_Inflation_Pct": 3.6107, "FEDFUNDS": 4.76, "has_nan": false, "missing_cols": []}, {"date": "2007-11-01", "UNRATE": 4.7, "CPIAUCSL": 210.834, "CPI_YoY_Inflation_Pct": 4.3733, "FEDFUNDS": 4.49, "has_nan": false, "missing_cols": []}, {"date": "2007-12-01", "UNRATE": 5.0, "CPIAUCSL": 211.445, "CPI_YoY_Inflation_Pct": 4.1088, "FEDFUNDS": 4.24, "has_nan": false, "missing_cols": []}, {"date": "2008-01-01", "UNRATE": 5.0, "CPIAUCSL": 212.174, "CPI_YoY_Inflation_Pct": 4.2947, "FEDFUNDS": 3.94, "has_nan": false, "missing_cols": []}, {"date": "2008-02-01", "UNRATE": 4.9, "CPIAUCSL": 212.687, "CPI_YoY_Inflation_Pct": 4.143, "FEDFUNDS": 2.98, "has_nan": false, "missing_cols": []}, {"date": "2008-03-01", "UNRATE": 5.1, "CPIAUCSL": 213.448, "CPI_YoY_Inflation_Pct": 3.9749, "FEDFUNDS": 2.61, "has_nan": false, "missing_cols": []}, {"date": "2008-04-01", "UNRATE": 5.0, "CPIAUCSL": 213.942, "CPI_YoY_Inflation_Pct": 3.9038, "FEDFUNDS": 2.28, "has_nan": false, "missing_cols": []}, {"date": "2008-05-01", "UNRATE": 5.4, "CPIAUCSL": 215.208, "CPI_YoY_Inflation_Pct": 4.0884, "FEDFUNDS": 1.98, "has_nan": false, "missing_cols": []}, {"date": "2008-06-01", "UNRATE": 5.6, "CPIAUCSL": 217.463, "CPI_YoY_Inflation_Pct": 4.936, "FEDFUNDS": 2.0, "has_nan": false, "missing_cols": []}, {"date": "2008-07-01", "UNRATE": 5.8, "CPIAUCSL": 219.016, "CPI_YoY_Inflation_Pct": 5.4975, "FEDFUNDS": 2.01, "has_nan": false, "missing_cols": []}, {"date": "2008-08-01", "UNRATE": 6.1, "CPIAUCSL": 218.69, "CPI_YoY_Inflation_Pct": 5.308, "FEDFUNDS": 2.0, "has_nan": false, "missing_cols": []}, {"date": "2008-09-01", "UNRATE": 6.1, "CPIAUCSL": 218.877, "CPI_YoY_Inflation_Pct": 4.9533, "FEDFUNDS": 1.81, "has_nan": false, "missing_cols": []}, {"date": "2008-10-01", "UNRATE": 6.5, "CPIAUCSL": 216.995, "CPI_YoY_Inflation_Pct": 3.7311, "FEDFUNDS": 0.97, "has_nan": false, "missing_cols": []}, {"date": "2008-11-01", "UNRATE": 6.8, "CPIAUCSL": 213.153, "CPI_YoY_Inflation_Pct": 1.0999, "FEDFUNDS": 0.39, "has_nan": false, "missing_cols": []}, {"date": "2008-12-01", "UNRATE": 7.3, "CPIAUCSL": 211.398, "CPI_YoY_Inflation_Pct": -0.0222, "FEDFUNDS": 0.16, "has_nan": false, "missing_cols": []}, {"date": "2009-01-01", "UNRATE": 7.8, "CPIAUCSL": 211.933, "CPI_YoY_Inflation_Pct": -0.1136, "FEDFUNDS": 0.15, "has_nan": false, "missing_cols": []}, {"date": "2009-02-01", "UNRATE": 8.3, "CPIAUCSL": 212.705, "CPI_YoY_Inflation_Pct": 0.0085, "FEDFUNDS": 0.22, "has_nan": false, "missing_cols": []}, {"date": "2009-03-01", "UNRATE": 8.7, "CPIAUCSL": 212.495, "CPI_YoY_Inflation_Pct": -0.4465, "FEDFUNDS": 0.18, "has_nan": false, "missing_cols": []}, {"date": "2009-04-01", "UNRATE": 9.0, "CPIAUCSL": 212.709, "CPI_YoY_Inflation_Pct": -0.5763, "FEDFUNDS": 0.15, "has_nan": false, "missing_cols": []}, {"date": "2009-05-01", "UNRATE": 9.4, "CPIAUCSL": 213.022, "CPI_YoY_Inflation_Pct": -1.0158, "FEDFUNDS": 0.18, "has_nan": false, "missing_cols": []}, {"date": "2009-06-01", "UNRATE": 9.5, "CPIAUCSL": 214.79, "CPI_YoY_Inflation_Pct": -1.2292, "FEDFUNDS": 0.21, "has_nan": false, "missing_cols": []}, {"date": "2009-07-01", "UNRATE": 9.5, "CPIAUCSL": 214.726, "CPI_YoY_Inflation_Pct": -1.9588, "FEDFUNDS": 0.16, "has_nan": false, "missing_cols": []}, {"date": "2009-08-01", "UNRATE": 9.6, "CPIAUCSL": 215.445, "CPI_YoY_Inflation_Pct": -1.4838, "FEDFUNDS": 0.16, "has_nan": false, "missing_cols": []}, {"date": "2009-09-01", "UNRATE": 9.8, "CPIAUCSL": 215.861, "CPI_YoY_Inflation_Pct": -1.3779, "FEDFUNDS": 0.15, "has_nan": false, "missing_cols": []}, {"date": "2009-10-01", "UNRATE": 10.0, "CPIAUCSL": 216.509, "CPI_YoY_Inflation_Pct": -0.224, "FEDFUNDS": 0.12, "has_nan": false, "missing_cols": []}, {"date": "2009-11-01", "UNRATE": 9.9, "CPIAUCSL": 217.234, "CPI_YoY_Inflation_Pct": 1.9146, "FEDFUNDS": 0.12, "has_nan": false, "missing_cols": []}, {"date": "2009-12-01", "UNRATE": 9.9, "CPIAUCSL": 217.347, "CPI_YoY_Inflation_Pct": 2.8141, "FEDFUNDS": 0.12, "has_nan": false, "missing_cols": []}, {"date": "2010-01-01", "UNRATE": 9.8, "CPIAUCSL": 217.488, "CPI_YoY_Inflation_Pct": 2.6211, "FEDFUNDS": 0.11, "has_nan": false, "missing_cols": []}, {"date": "2010-02-01", "UNRATE": 9.8, "CPIAUCSL": 217.281, "CPI_YoY_Inflation_Pct": 2.1513, "FEDFUNDS": 0.13, "has_nan": false, "missing_cols": []}, {"date": "2010-03-01", "UNRATE": 9.9, "CPIAUCSL": 217.353, "CPI_YoY_Inflation_Pct": 2.2862, "FEDFUNDS": 0.16, "has_nan": false, "missing_cols": []}, {"date": "2010-04-01", "UNRATE": 9.9, "CPIAUCSL": 217.403, "CPI_YoY_Inflation_Pct": 2.2068, "FEDFUNDS": 0.2, "has_nan": false, "missing_cols": []}, {"date": "2010-05-01", "UNRATE": 9.6, "CPIAUCSL": 217.29, "CPI_YoY_Inflation_Pct": 2.0035, "FEDFUNDS": 0.2, "has_nan": false, "missing_cols": []}, {"date": "2010-06-01", "UNRATE": 9.4, "CPIAUCSL": 217.199, "CPI_YoY_Inflation_Pct": 1.1216, "FEDFUNDS": 0.18, "has_nan": false, "missing_cols": []}, {"date": "2010-07-01", "UNRATE": 9.4, "CPIAUCSL": 217.605, "CPI_YoY_Inflation_Pct": 1.3408, "FEDFUNDS": 0.18, "has_nan": false, "missing_cols": []}, {"date": "2010-08-01", "UNRATE": 9.5, "CPIAUCSL": 217.923, "CPI_YoY_Inflation_Pct": 1.1502, "FEDFUNDS": 0.19, "has_nan": false, "missing_cols": []}, {"date": "2010-09-01", "UNRATE": 9.5, "CPIAUCSL": 218.275, "CPI_YoY_Inflation_Pct": 1.1183, "FEDFUNDS": 0.19, "has_nan": false, "missing_cols": []}, {"date": "2010-10-01", "UNRATE": 9.4, "CPIAUCSL": 219.035, "CPI_YoY_Inflation_Pct": 1.1667, "FEDFUNDS": 0.19, "has_nan": false, "missing_cols": []}, {"date": "2010-11-01", "UNRATE": 9.8, "CPIAUCSL": 219.59, "CPI_YoY_Inflation_Pct": 1.0845, "FEDFUNDS": 0.19, "has_nan": false, "missing_cols": []}, {"date": "2010-12-01", "UNRATE": 9.3, "CPIAUCSL": 220.472, "CPI_YoY_Inflation_Pct": 1.4378, "FEDFUNDS": 0.18, "has_nan": false, "missing_cols": []}, {"date": "2011-01-01", "UNRATE": 9.1, "CPIAUCSL": 221.187, "CPI_YoY_Inflation_Pct": 1.7008, "FEDFUNDS": 0.17, "has_nan": false, "missing_cols": []}, {"date": "2011-02-01", "UNRATE": 9.0, "CPIAUCSL": 221.898, "CPI_YoY_Inflation_Pct": 2.1249, "FEDFUNDS": 0.16, "has_nan": false, "missing_cols": []}, {"date": "2011-03-01", "UNRATE": 9.0, "CPIAUCSL": 223.046, "CPI_YoY_Inflation_Pct": 2.6192, "FEDFUNDS": 0.14, "has_nan": false, "missing_cols": []}, {"date": "2011-04-01", "UNRATE": 9.1, "CPIAUCSL": 224.093, "CPI_YoY_Inflation_Pct": 3.0772, "FEDFUNDS": 0.1, "has_nan": false, "missing_cols": []}, {"date": "2011-05-01", "UNRATE": 9.0, "CPIAUCSL": 224.806, "CPI_YoY_Inflation_Pct": 3.459, "FEDFUNDS": 0.09, "has_nan": false, "missing_cols": []}, {"date": "2011-06-01", "UNRATE": 9.1, "CPIAUCSL": 224.806, "CPI_YoY_Inflation_Pct": 3.5023, "FEDFUNDS": 0.09, "has_nan": false, "missing_cols": []}, {"date": "2011-07-01", "UNRATE": 9.0, "CPIAUCSL": 225.395, "CPI_YoY_Inflation_Pct": 3.5799, "FEDFUNDS": 0.07, "has_nan": false, "missing_cols": []}, {"date": "2011-08-01", "UNRATE": 9.0, "CPIAUCSL": 226.106, "CPI_YoY_Inflation_Pct": 3.755, "FEDFUNDS": 0.1, "has_nan": false, "missing_cols": []}, {"date": "2011-09-01", "UNRATE": 9.0, "CPIAUCSL": 226.597, "CPI_YoY_Inflation_Pct": 3.8126, "FEDFUNDS": 0.08, "has_nan": false, "missing_cols": []}, {"date": "2011-10-01", "UNRATE": 8.8, "CPIAUCSL": 226.75, "CPI_YoY_Inflation_Pct": 3.5223, "FEDFUNDS": 0.07, "has_nan": false, "missing_cols": []}, {"date": "2011-11-01", "UNRATE": 8.6, "CPIAUCSL": 227.169, "CPI_YoY_Inflation_Pct": 3.4514, "FEDFUNDS": 0.08, "has_nan": false, "missing_cols": []}, {"date": "2011-12-01", "UNRATE": 8.5, "CPIAUCSL": 227.223, "CPI_YoY_Inflation_Pct": 3.0621, "FEDFUNDS": 0.07, "has_nan": false, "missing_cols": []}, {"date": "2012-01-01", "UNRATE": 8.3, "CPIAUCSL": 227.842, "CPI_YoY_Inflation_Pct": 3.0088, "FEDFUNDS": 0.08, "has_nan": false, "missing_cols": []}, {"date": "2012-02-01", "UNRATE": 8.3, "CPIAUCSL": 228.329, "CPI_YoY_Inflation_Pct": 2.8982, "FEDFUNDS": 0.1, "has_nan": false, "missing_cols": []}, {"date": "2012-03-01", "UNRATE": 8.2, "CPIAUCSL": 228.807, "CPI_YoY_Inflation_Pct": 2.5829, "FEDFUNDS": 0.13, "has_nan": false, "missing_cols": []}, {"date": "2012-04-01", "UNRATE": 8.2, "CPIAUCSL": 229.187, "CPI_YoY_Inflation_Pct": 2.2732, "FEDFUNDS": 0.14, "has_nan": false, "missing_cols": []}, {"date": "2012-05-01", "UNRATE": 8.2, "CPIAUCSL": 228.713, "CPI_YoY_Inflation_Pct": 1.7379, "FEDFUNDS": 0.16, "has_nan": false, "missing_cols": []}, {"date": "2012-06-01", "UNRATE": 8.2, "CPIAUCSL": 228.524, "CPI_YoY_Inflation_Pct": 1.6539, "FEDFUNDS": 0.16, "has_nan": false, "missing_cols": []}, {"date": "2012-07-01", "UNRATE": 8.2, "CPIAUCSL": 228.59, "CPI_YoY_Inflation_Pct": 1.4175, "FEDFUNDS": 0.16, "has_nan": false, "missing_cols": []}, {"date": "2012-08-01", "UNRATE": 8.1, "CPIAUCSL": 229.918, "CPI_YoY_Inflation_Pct": 1.6859, "FEDFUNDS": 0.13, "has_nan": false, "missing_cols": []}, {"date": "2012-09-01", "UNRATE": 7.8, "CPIAUCSL": 231.015, "CPI_YoY_Inflation_Pct": 1.9497, "FEDFUNDS": 0.14, "has_nan": false, "missing_cols": []}, {"date": "2012-10-01", "UNRATE": 7.8, "CPIAUCSL": 231.638, "CPI_YoY_Inflation_Pct": 2.1557, "FEDFUNDS": 0.16, "has_nan": false, "missing_cols": []}, {"date": "2012-11-01", "UNRATE": 7.7, "CPIAUCSL": 231.249, "CPI_YoY_Inflation_Pct": 1.796, "FEDFUNDS": 0.16, "has_nan": false, "missing_cols": []}, {"date": "2012-12-01", "UNRATE": 7.9, "CPIAUCSL": 231.221, "CPI_YoY_Inflation_Pct": 1.7595, "FEDFUNDS": 0.16, "has_nan": false, "missing_cols": []}, {"date": "2013-01-01", "UNRATE": 8.0, "CPIAUCSL": 231.679, "CPI_YoY_Inflation_Pct": 1.6841, "FEDFUNDS": 0.14, "has_nan": false, "missing_cols": []}, {"date": "2013-02-01", "UNRATE": 7.7, "CPIAUCSL": 232.937, "CPI_YoY_Inflation_Pct": 2.0181, "FEDFUNDS": 0.15, "has_nan": false, "missing_cols": []}, {"date": "2013-03-01", "UNRATE": 7.5, "CPIAUCSL": 232.282, "CPI_YoY_Inflation_Pct": 1.5187, "FEDFUNDS": 0.14, "has_nan": false, "missing_cols": []}, {"date": "2013-04-01", "UNRATE": 7.6, "CPIAUCSL": 231.797, "CPI_YoY_Inflation_Pct": 1.1388, "FEDFUNDS": 0.15, "has_nan": false, "missing_cols": []}, {"date": "2013-05-01", "UNRATE": 7.5, "CPIAUCSL": 231.893, "CPI_YoY_Inflation_Pct": 1.3904, "FEDFUNDS": 0.11, "has_nan": false, "missing_cols": []}, {"date": "2013-06-01", "UNRATE": 7.5, "CPIAUCSL": 232.445, "CPI_YoY_Inflation_Pct": 1.7158, "FEDFUNDS": 0.09, "has_nan": false, "missing_cols": []}, {"date": "2013-07-01", "UNRATE": 7.3, "CPIAUCSL": 232.9, "CPI_YoY_Inflation_Pct": 1.8855, "FEDFUNDS": 0.09, "has_nan": false, "missing_cols": []}, {"date": "2013-08-01", "UNRATE": 7.2, "CPIAUCSL": 233.456, "CPI_YoY_Inflation_Pct": 1.5388, "FEDFUNDS": 0.08, "has_nan": false, "missing_cols": []}, {"date": "2013-09-01", "UNRATE": 7.2, "CPIAUCSL": 233.544, "CPI_YoY_Inflation_Pct": 1.0947, "FEDFUNDS": 0.08, "has_nan": false, "missing_cols": []}, {"date": "2013-10-01", "UNRATE": 7.2, "CPIAUCSL": 233.669, "CPI_YoY_Inflation_Pct": 0.8768, "FEDFUNDS": 0.09, "has_nan": false, "missing_cols": []}, {"date": "2013-11-01", "UNRATE": 6.9, "CPIAUCSL": 234.1, "CPI_YoY_Inflation_Pct": 1.2329, "FEDFUNDS": 0.08, "has_nan": false, "missing_cols": []}, {"date": "2013-12-01", "UNRATE": 6.7, "CPIAUCSL": 234.719, "CPI_YoY_Inflation_Pct": 1.5128, "FEDFUNDS": 0.09, "has_nan": false, "missing_cols": []}, {"date": "2014-01-01", "UNRATE": 6.6, "CPIAUCSL": 235.288, "CPI_YoY_Inflation_Pct": 1.5578, "FEDFUNDS": 0.07, "has_nan": false, "missing_cols": []}, {"date": "2014-02-01", "UNRATE": 6.7, "CPIAUCSL": 235.547, "CPI_YoY_Inflation_Pct": 1.1205, "FEDFUNDS": 0.07, "has_nan": false, "missing_cols": []}, {"date": "2014-03-01", "UNRATE": 6.7, "CPIAUCSL": 236.028, "CPI_YoY_Inflation_Pct": 1.6127, "FEDFUNDS": 0.08, "has_nan": false, "missing_cols": []}, {"date": "2014-04-01", "UNRATE": 6.2, "CPIAUCSL": 236.468, "CPI_YoY_Inflation_Pct": 2.0151, "FEDFUNDS": 0.09, "has_nan": false, "missing_cols": []}, {"date": "2014-05-01", "UNRATE": 6.3, "CPIAUCSL": 236.918, "CPI_YoY_Inflation_Pct": 2.1669, "FEDFUNDS": 0.09, "has_nan": false, "missing_cols": []}, {"date": "2014-06-01", "UNRATE": 6.1, "CPIAUCSL": 237.231, "CPI_YoY_Inflation_Pct": 2.059, "FEDFUNDS": 0.1, "has_nan": false, "missing_cols": []}, {"date": "2014-07-01", "UNRATE": 6.2, "CPIAUCSL": 237.498, "CPI_YoY_Inflation_Pct": 1.9742, "FEDFUNDS": 0.09, "has_nan": false, "missing_cols": []}, {"date": "2014-08-01", "UNRATE": 6.1, "CPIAUCSL": 237.46, "CPI_YoY_Inflation_Pct": 1.7151, "FEDFUNDS": 0.09, "has_nan": false, "missing_cols": []}, {"date": "2014-09-01", "UNRATE": 5.9, "CPIAUCSL": 237.477, "CPI_YoY_Inflation_Pct": 1.6841, "FEDFUNDS": 0.09, "has_nan": false, "missing_cols": []}, {"date": "2014-10-01", "UNRATE": 5.7, "CPIAUCSL": 237.43, "CPI_YoY_Inflation_Pct": 1.6095, "FEDFUNDS": 0.09, "has_nan": false, "missing_cols": []}, {"date": "2014-11-01", "UNRATE": 5.8, "CPIAUCSL": 236.983, "CPI_YoY_Inflation_Pct": 1.2315, "FEDFUNDS": 0.09, "has_nan": false, "missing_cols": []}, {"date": "2014-12-01", "UNRATE": 5.6, "CPIAUCSL": 236.252, "CPI_YoY_Inflation_Pct": 0.6531, "FEDFUNDS": 0.12, "has_nan": false, "missing_cols": []}, {"date": "2015-01-01", "UNRATE": 5.7, "CPIAUCSL": 234.747, "CPI_YoY_Inflation_Pct": -0.2299, "FEDFUNDS": 0.11, "has_nan": false, "missing_cols": []}, {"date": "2015-02-01", "UNRATE": 5.5, "CPIAUCSL": 235.342, "CPI_YoY_Inflation_Pct": -0.087, "FEDFUNDS": 0.11, "has_nan": false, "missing_cols": []}, {"date": "2015-03-01", "UNRATE": 5.4, "CPIAUCSL": 235.976, "CPI_YoY_Inflation_Pct": -0.022, "FEDFUNDS": 0.11, "has_nan": false, "missing_cols": []}, {"date": "2015-04-01", "UNRATE": 5.4, "CPIAUCSL": 236.222, "CPI_YoY_Inflation_Pct": -0.104, "FEDFUNDS": 0.12, "has_nan": false, "missing_cols": []}, {"date": "2015-05-01", "UNRATE": 5.6, "CPIAUCSL": 237.001, "CPI_YoY_Inflation_Pct": 0.035, "FEDFUNDS": 0.12, "has_nan": false, "missing_cols": []}, {"date": "2015-06-01", "UNRATE": 5.3, "CPIAUCSL": 237.657, "CPI_YoY_Inflation_Pct": 0.1796, "FEDFUNDS": 0.13, "has_nan": false, "missing_cols": []}, {"date": "2015-07-01", "UNRATE": 5.2, "CPIAUCSL": 238.034, "CPI_YoY_Inflation_Pct": 0.2257, "FEDFUNDS": 0.13, "has_nan": false, "missing_cols": []}, {"date": "2015-08-01", "UNRATE": 5.1, "CPIAUCSL": 238.033, "CPI_YoY_Inflation_Pct": 0.2413, "FEDFUNDS": 0.14, "has_nan": false, "missing_cols": []}, {"date": "2015-09-01", "UNRATE": 5.0, "CPIAUCSL": 237.498, "CPI_YoY_Inflation_Pct": 0.0088, "FEDFUNDS": 0.14, "has_nan": false, "missing_cols": []}, {"date": "2015-10-01", "UNRATE": 5.0, "CPIAUCSL": 237.733, "CPI_YoY_Inflation_Pct": 0.1276, "FEDFUNDS": 0.12, "has_nan": false, "missing_cols": []}, {"date": "2015-11-01", "UNRATE": 5.1, "CPIAUCSL": 238.017, "CPI_YoY_Inflation_Pct": 0.4363, "FEDFUNDS": 0.12, "has_nan": false, "missing_cols": []}, {"date": "2015-12-01", "UNRATE": 5.0, "CPIAUCSL": 237.761, "CPI_YoY_Inflation_Pct": 0.6387, "FEDFUNDS": 0.24, "has_nan": false, "missing_cols": []}, {"date": "2016-01-01", "UNRATE": 4.8, "CPIAUCSL": 237.652, "CPI_YoY_Inflation_Pct": 1.2375, "FEDFUNDS": 0.34, "has_nan": false, "missing_cols": []}, {"date": "2016-02-01", "UNRATE": 4.9, "CPIAUCSL": 237.336, "CPI_YoY_Inflation_Pct": 0.8473, "FEDFUNDS": 0.38, "has_nan": false, "missing_cols": []}, {"date": "2016-03-01", "UNRATE": 5.0, "CPIAUCSL": 238.08, "CPI_YoY_Inflation_Pct": 0.8916, "FEDFUNDS": 0.36, "has_nan": false, "missing_cols": []}, {"date": "2016-04-01", "UNRATE": 5.1, "CPIAUCSL": 238.992, "CPI_YoY_Inflation_Pct": 1.1726, "FEDFUNDS": 0.37, "has_nan": false, "missing_cols": []}, {"date": "2016-05-01", "UNRATE": 4.8, "CPIAUCSL": 239.557, "CPI_YoY_Inflation_Pct": 1.0785, "FEDFUNDS": 0.37, "has_nan": false, "missing_cols": []}, {"date": "2016-06-01", "UNRATE": 4.9, "CPIAUCSL": 240.222, "CPI_YoY_Inflation_Pct": 1.0793, "FEDFUNDS": 0.38, "has_nan": false, "missing_cols": []}, {"date": "2016-07-01", "UNRATE": 4.8, "CPIAUCSL": 240.101, "CPI_YoY_Inflation_Pct": 0.8684, "FEDFUNDS": 0.39, "has_nan": false, "missing_cols": []}, {"date": "2016-08-01", "UNRATE": 4.9, "CPIAUCSL": 240.545, "CPI_YoY_Inflation_Pct": 1.0553, "FEDFUNDS": 0.4, "has_nan": false, "missing_cols": []}, {"date": "2016-09-01", "UNRATE": 5.0, "CPIAUCSL": 241.176, "CPI_YoY_Inflation_Pct": 1.5486, "FEDFUNDS": 0.4, "has_nan": false, "missing_cols": []}, {"date": "2016-10-01", "UNRATE": 4.9, "CPIAUCSL": 241.741, "CPI_YoY_Inflation_Pct": 1.6859, "FEDFUNDS": 0.4, "has_nan": false, "missing_cols": []}, {"date": "2016-11-01", "UNRATE": 4.7, "CPIAUCSL": 242.026, "CPI_YoY_Inflation_Pct": 1.6843, "FEDFUNDS": 0.41, "has_nan": false, "missing_cols": []}, {"date": "2016-12-01", "UNRATE": 4.7, "CPIAUCSL": 242.637, "CPI_YoY_Inflation_Pct": 2.0508, "FEDFUNDS": 0.54, "has_nan": false, "missing_cols": []}, {"date": "2017-01-01", "UNRATE": 4.7, "CPIAUCSL": 243.618, "CPI_YoY_Inflation_Pct": 2.5104, "FEDFUNDS": 0.65, "has_nan": false, "missing_cols": []}, {"date": "2017-02-01", "UNRATE": 4.6, "CPIAUCSL": 244.006, "CPI_YoY_Inflation_Pct": 2.8104, "FEDFUNDS": 0.66, "has_nan": false, "missing_cols": []}, {"date": "2017-03-01", "UNRATE": 4.4, "CPIAUCSL": 243.892, "CPI_YoY_Inflation_Pct": 2.4412, "FEDFUNDS": 0.79, "has_nan": false, "missing_cols": []}, {"date": "2017-04-01", "UNRATE": 4.4, "CPIAUCSL": 244.193, "CPI_YoY_Inflation_Pct": 2.1762, "FEDFUNDS": 0.9, "has_nan": false, "missing_cols": []}, {"date": "2017-05-01", "UNRATE": 4.4, "CPIAUCSL": 244.004, "CPI_YoY_Inflation_Pct": 1.8563, "FEDFUNDS": 0.91, "has_nan": false, "missing_cols": []}, {"date": "2017-06-01", "UNRATE": 4.3, "CPIAUCSL": 244.163, "CPI_YoY_Inflation_Pct": 1.6406, "FEDFUNDS": 1.04, "has_nan": false, "missing_cols": []}, {"date": "2017-07-01", "UNRATE": 4.3, "CPIAUCSL": 244.243, "CPI_YoY_Inflation_Pct": 1.7251, "FEDFUNDS": 1.15, "has_nan": false, "missing_cols": []}, {"date": "2017-08-01", "UNRATE": 4.4, "CPIAUCSL": 245.183, "CPI_YoY_Inflation_Pct": 1.9281, "FEDFUNDS": 1.16, "has_nan": false, "missing_cols": []}, {"date": "2017-09-01", "UNRATE": 4.3, "CPIAUCSL": 246.435, "CPI_YoY_Inflation_Pct": 2.1806, "FEDFUNDS": 1.15, "has_nan": false, "missing_cols": []}, {"date": "2017-10-01", "UNRATE": 4.2, "CPIAUCSL": 246.626, "CPI_YoY_Inflation_Pct": 2.0208, "FEDFUNDS": 1.15, "has_nan": false, "missing_cols": []}, {"date": "2017-11-01", "UNRATE": 4.2, "CPIAUCSL": 247.284, "CPI_YoY_Inflation_Pct": 2.1725, "FEDFUNDS": 1.16, "has_nan": false, "missing_cols": []}, {"date": "2017-12-01", "UNRATE": 4.1, "CPIAUCSL": 247.805, "CPI_YoY_Inflation_Pct": 2.1299, "FEDFUNDS": 1.3, "has_nan": false, "missing_cols": []}, {"date": "2018-01-01", "UNRATE": 4.0, "CPIAUCSL": 248.859, "CPI_YoY_Inflation_Pct": 2.1513, "FEDFUNDS": 1.41, "has_nan": false, "missing_cols": []}, {"date": "2018-02-01", "UNRATE": 4.1, "CPIAUCSL": 249.529, "CPI_YoY_Inflation_Pct": 2.2635, "FEDFUNDS": 1.42, "has_nan": false, "missing_cols": []}, {"date": "2018-03-01", "UNRATE": 4.0, "CPIAUCSL": 249.577, "CPI_YoY_Inflation_Pct": 2.3309, "FEDFUNDS": 1.51, "has_nan": false, "missing_cols": []}, {"date": "2018-04-01", "UNRATE": 4.0, "CPIAUCSL": 250.227, "CPI_YoY_Inflation_Pct": 2.471, "FEDFUNDS": 1.69, "has_nan": false, "missing_cols": []}, {"date": "2018-05-01", "UNRATE": 3.8, "CPIAUCSL": 250.792, "CPI_YoY_Inflation_Pct": 2.7819, "FEDFUNDS": 1.7, "has_nan": false, "missing_cols": []}, {"date": "2018-06-01", "UNRATE": 4.0, "CPIAUCSL": 251.018, "CPI_YoY_Inflation_Pct": 2.8076, "FEDFUNDS": 1.82, "has_nan": false, "missing_cols": []}, {"date": "2018-07-01", "UNRATE": 3.8, "CPIAUCSL": 251.214, "CPI_YoY_Inflation_Pct": 2.8541, "FEDFUNDS": 1.91, "has_nan": false, "missing_cols": []}, {"date": "2018-08-01", "UNRATE": 3.8, "CPIAUCSL": 251.663, "CPI_YoY_Inflation_Pct": 2.6429, "FEDFUNDS": 1.91, "has_nan": false, "missing_cols": []}, {"date": "2018-09-01", "UNRATE": 3.7, "CPIAUCSL": 252.182, "CPI_YoY_Inflation_Pct": 2.3321, "FEDFUNDS": 1.95, "has_nan": false, "missing_cols": []}, {"date": "2018-10-01", "UNRATE": 3.8, "CPIAUCSL": 252.772, "CPI_YoY_Inflation_Pct": 2.492, "FEDFUNDS": 2.19, "has_nan": false, "missing_cols": []}, {"date": "2018-11-01", "UNRATE": 3.8, "CPIAUCSL": 252.594, "CPI_YoY_Inflation_Pct": 2.1473, "FEDFUNDS": 2.2, "has_nan": false, "missing_cols": []}, {"date": "2018-12-01", "UNRATE": 3.9, "CPIAUCSL": 252.767, "CPI_YoY_Inflation_Pct": 2.0024, "FEDFUNDS": 2.27, "has_nan": false, "missing_cols": []}, {"date": "2019-01-01", "UNRATE": 4.0, "CPIAUCSL": 252.561, "CPI_YoY_Inflation_Pct": 1.4876, "FEDFUNDS": 2.4, "has_nan": false, "missing_cols": []}, {"date": "2019-02-01", "UNRATE": 3.8, "CPIAUCSL": 253.319, "CPI_YoY_Inflation_Pct": 1.5189, "FEDFUNDS": 2.4, "has_nan": false, "missing_cols": []}, {"date": "2019-03-01", "UNRATE": 3.8, "CPIAUCSL": 254.277, "CPI_YoY_Inflation_Pct": 1.8832, "FEDFUNDS": 2.41, "has_nan": false, "missing_cols": []}, {"date": "2019-04-01", "UNRATE": 3.7, "CPIAUCSL": 255.233, "CPI_YoY_Inflation_Pct": 2.0006, "FEDFUNDS": 2.42, "has_nan": false, "missing_cols": []}, {"date": "2019-05-01", "UNRATE": 3.6, "CPIAUCSL": 255.296, "CPI_YoY_Inflation_Pct": 1.7959, "FEDFUNDS": 2.39, "has_nan": false, "missing_cols": []}, {"date": "2019-06-01", "UNRATE": 3.6, "CPIAUCSL": 255.213, "CPI_YoY_Inflation_Pct": 1.6712, "FEDFUNDS": 2.38, "has_nan": false, "missing_cols": []}, {"date": "2019-07-01", "UNRATE": 3.7, "CPIAUCSL": 255.802, "CPI_YoY_Inflation_Pct": 1.8263, "FEDFUNDS": 2.4, "has_nan": false, "missing_cols": []}, {"date": "2019-08-01", "UNRATE": 3.6, "CPIAUCSL": 256.036, "CPI_YoY_Inflation_Pct": 1.7376, "FEDFUNDS": 2.13, "has_nan": false, "missing_cols": []}, {"date": "2019-09-01", "UNRATE": 3.5, "CPIAUCSL": 256.43, "CPI_YoY_Inflation_Pct": 1.6845, "FEDFUNDS": 2.04, "has_nan": false, "missing_cols": []}, {"date": "2019-10-01", "UNRATE": 3.6, "CPIAUCSL": 257.155, "CPI_YoY_Inflation_Pct": 1.734, "FEDFUNDS": 1.83, "has_nan": false, "missing_cols": []}, {"date": "2019-11-01", "UNRATE": 3.6, "CPIAUCSL": 257.879, "CPI_YoY_Inflation_Pct": 2.0923, "FEDFUNDS": 1.55, "has_nan": false, "missing_cols": []}, {"date": "2019-12-01", "UNRATE": 3.6, "CPIAUCSL": 258.63, "CPI_YoY_Inflation_Pct": 2.3195, "FEDFUNDS": 1.55, "has_nan": false, "missing_cols": []}, {"date": "2020-01-01", "UNRATE": 3.6, "CPIAUCSL": 259.127, "CPI_YoY_Inflation_Pct": 2.5998, "FEDFUNDS": 1.55, "has_nan": false, "missing_cols": []}, {"date": "2020-02-01", "UNRATE": 3.5, "CPIAUCSL": 259.25, "CPI_YoY_Inflation_Pct": 2.3413, "FEDFUNDS": 1.58, "has_nan": false, "missing_cols": []}, {"date": "2020-03-01", "UNRATE": 4.4, "CPIAUCSL": 258.076, "CPI_YoY_Inflation_Pct": 1.494, "FEDFUNDS": 0.65, "has_nan": false, "missing_cols": []}, {"date": "2020-04-01", "UNRATE": 14.8, "CPIAUCSL": 256.032, "CPI_YoY_Inflation_Pct": 0.313, "FEDFUNDS": 0.05, "has_nan": false, "missing_cols": []}, {"date": "2020-05-01", "UNRATE": 13.2, "CPIAUCSL": 255.802, "CPI_YoY_Inflation_Pct": 0.1982, "FEDFUNDS": 0.05, "has_nan": false, "missing_cols": []}, {"date": "2020-06-01", "UNRATE": 11.0, "CPIAUCSL": 257.042, "CPI_YoY_Inflation_Pct": 0.7167, "FEDFUNDS": 0.08, "has_nan": false, "missing_cols": []}, {"date": "2020-07-01", "UNRATE": 10.2, "CPIAUCSL": 258.352, "CPI_YoY_Inflation_Pct": 0.9969, "FEDFUNDS": 0.09, "has_nan": false, "missing_cols": []}, {"date": "2020-08-01", "UNRATE": 8.4, "CPIAUCSL": 259.316, "CPI_YoY_Inflation_Pct": 1.2811, "FEDFUNDS": 0.1, "has_nan": false, "missing_cols": []}, {"date": "2020-09-01", "UNRATE": 7.8, "CPIAUCSL": 259.997, "CPI_YoY_Inflation_Pct": 1.391, "FEDFUNDS": 0.09, "has_nan": false, "missing_cols": []}, {"date": "2020-10-01", "UNRATE": 6.9, "CPIAUCSL": 260.319, "CPI_YoY_Inflation_Pct": 1.2304, "FEDFUNDS": 0.09, "has_nan": false, "missing_cols": []}, {"date": "2020-11-01", "UNRATE": 6.7, "CPIAUCSL": 260.911, "CPI_YoY_Inflation_Pct": 1.1757, "FEDFUNDS": 0.09, "has_nan": false, "missing_cols": []}, {"date": "2020-12-01", "UNRATE": 6.7, "CPIAUCSL": 262.045, "CPI_YoY_Inflation_Pct": 1.3204, "FEDFUNDS": 0.09, "has_nan": false, "missing_cols": []}, {"date": "2021-01-01", "UNRATE": 6.4, "CPIAUCSL": 262.687, "CPI_YoY_Inflation_Pct": 1.3738, "FEDFUNDS": 0.09, "has_nan": false, "missing_cols": []}, {"date": "2021-02-01", "UNRATE": 6.2, "CPIAUCSL": 263.579, "CPI_YoY_Inflation_Pct": 1.6698, "FEDFUNDS": 0.08, "has_nan": false, "missing_cols": []}, {"date": "2021-03-01", "UNRATE": 6.1, "CPIAUCSL": 264.961, "CPI_YoY_Inflation_Pct": 2.6678, "FEDFUNDS": 0.07, "has_nan": false, "missing_cols": []}, {"date": "2021-04-01", "UNRATE": 6.1, "CPIAUCSL": 266.614, "CPI_YoY_Inflation_Pct": 4.1331, "FEDFUNDS": 0.07, "has_nan": false, "missing_cols": []}, {"date": "2021-05-01", "UNRATE": 5.8, "CPIAUCSL": 268.383, "CPI_YoY_Inflation_Pct": 4.9183, "FEDFUNDS": 0.06, "has_nan": false, "missing_cols": []}, {"date": "2021-06-01", "UNRATE": 5.9, "CPIAUCSL": 270.654, "CPI_YoY_Inflation_Pct": 5.2956, "FEDFUNDS": 0.08, "has_nan": false, "missing_cols": []}, {"date": "2021-07-01", "UNRATE": 5.4, "CPIAUCSL": 271.903, "CPI_YoY_Inflation_Pct": 5.2452, "FEDFUNDS": 0.1, "has_nan": false, "missing_cols": []}, {"date": "2021-08-01", "UNRATE": 5.1, "CPIAUCSL": 272.676, "CPI_YoY_Inflation_Pct": 5.152, "FEDFUNDS": 0.09, "has_nan": false, "missing_cols": []}, {"date": "2021-09-01", "UNRATE": 4.7, "CPIAUCSL": 273.91, "CPI_YoY_Inflation_Pct": 5.3512, "FEDFUNDS": 0.08, "has_nan": false, "missing_cols": []}, {"date": "2021-10-01", "UNRATE": 4.5, "CPIAUCSL": 276.55, "CPI_YoY_Inflation_Pct": 6.235, "FEDFUNDS": 0.08, "has_nan": false, "missing_cols": []}, {"date": "2021-11-01", "UNRATE": 4.1, "CPIAUCSL": 278.919, "CPI_YoY_Inflation_Pct": 6.902, "FEDFUNDS": 0.08, "has_nan": false, "missing_cols": []}, {"date": "2021-12-01", "UNRATE": 3.9, "CPIAUCSL": 280.845, "CPI_YoY_Inflation_Pct": 7.1743, "FEDFUNDS": 0.08, "has_nan": false, "missing_cols": []}, {"date": "2022-01-01", "UNRATE": 4.0, "CPIAUCSL": 282.543, "CPI_YoY_Inflation_Pct": 7.5588, "FEDFUNDS": 0.08, "has_nan": false, "missing_cols": []}, {"date": "2022-02-01", "UNRATE": 3.9, "CPIAUCSL": 284.5, "CPI_YoY_Inflation_Pct": 7.9373, "FEDFUNDS": 0.08, "has_nan": false, "missing_cols": []}, {"date": "2022-03-01", "UNRATE": 3.7, "CPIAUCSL": 287.674, "CPI_YoY_Inflation_Pct": 8.5722, "FEDFUNDS": 0.2, "has_nan": false, "missing_cols": []}, {"date": "2022-04-01", "UNRATE": 3.7, "CPIAUCSL": 288.561, "CPI_YoY_Inflation_Pct": 8.2318, "FEDFUNDS": 0.33, "has_nan": false, "missing_cols": []}, {"date": "2022-05-01", "UNRATE": 3.6, "CPIAUCSL": 291.298, "CPI_YoY_Inflation_Pct": 8.5382, "FEDFUNDS": 0.77, "has_nan": false, "missing_cols": []}, {"date": "2022-06-01", "UNRATE": 3.6, "CPIAUCSL": 294.957, "CPI_YoY_Inflation_Pct": 8.9794, "FEDFUNDS": 1.21, "has_nan": false, "missing_cols": []}, {"date": "2022-07-01", "UNRATE": 3.5, "CPIAUCSL": 294.913, "CPI_YoY_Inflation_Pct": 8.4626, "FEDFUNDS": 1.68, "has_nan": false, "missing_cols": []}, {"date": "2022-08-01", "UNRATE": 3.6, "CPIAUCSL": 295.097, "CPI_YoY_Inflation_Pct": 8.2226, "FEDFUNDS": 2.33, "has_nan": false, "missing_cols": []}, {"date": "2022-09-01", "UNRATE": 3.5, "CPIAUCSL": 296.349, "CPI_YoY_Inflation_Pct": 8.1921, "FEDFUNDS": 2.56, "has_nan": false, "missing_cols": []}, {"date": "2022-10-01", "UNRATE": 3.6, "CPIAUCSL": 298.007, "CPI_YoY_Inflation_Pct": 7.7588, "FEDFUNDS": 3.08, "has_nan": false, "missing_cols": []}, {"date": "2022-11-01", "UNRATE": 3.6, "CPIAUCSL": 298.786, "CPI_YoY_Inflation_Pct": 7.1229, "FEDFUNDS": 3.78, "has_nan": false, "missing_cols": []}, {"date": "2022-12-01", "UNRATE": 3.5, "CPIAUCSL": 298.832, "CPI_YoY_Inflation_Pct": 6.4046, "FEDFUNDS": 4.1, "has_nan": false, "missing_cols": []}, {"date": "2023-01-01", "UNRATE": 3.5, "CPIAUCSL": 300.42, "CPI_YoY_Inflation_Pct": 6.3272, "FEDFUNDS": 4.33, "has_nan": false, "missing_cols": []}, {"date": "2023-02-01", "UNRATE": 3.6, "CPIAUCSL": 301.45, "CPI_YoY_Inflation_Pct": 5.9578, "FEDFUNDS": 4.57, "has_nan": false, "missing_cols": []}, {"date": "2023-03-01", "UNRATE": 3.5, "CPIAUCSL": 301.821, "CPI_YoY_Inflation_Pct": 4.9177, "FEDFUNDS": 4.65, "has_nan": false, "missing_cols": []}, {"date": "2023-04-01", "UNRATE": 3.4, "CPIAUCSL": 302.845, "CPI_YoY_Inflation_Pct": 4.9501, "FEDFUNDS": 4.83, "has_nan": false, "missing_cols": []}, {"date": "2023-05-01", "UNRATE": 3.6, "CPIAUCSL": 303.334, "CPI_YoY_Inflation_Pct": 4.1319, "FEDFUNDS": 5.06, "has_nan": false, "missing_cols": []}, {"date": "2023-06-01", "UNRATE": 3.6, "CPIAUCSL": 304.014, "CPI_YoY_Inflation_Pct": 3.0706, "FEDFUNDS": 5.08, "has_nan": false, "missing_cols": []}, {"date": "2023-07-01", "UNRATE": 3.5, "CPIAUCSL": 304.609, "CPI_YoY_Inflation_Pct": 3.2877, "FEDFUNDS": 5.12, "has_nan": false, "missing_cols": []}, {"date": "2023-08-01", "UNRATE": 3.7, "CPIAUCSL": 306.082, "CPI_YoY_Inflation_Pct": 3.7225, "FEDFUNDS": 5.33, "has_nan": false, "missing_cols": []}, {"date": "2023-09-01", "UNRATE": 3.7, "CPIAUCSL": 307.276, "CPI_YoY_Inflation_Pct": 3.6872, "FEDFUNDS": 5.33, "has_nan": false, "missing_cols": []}, {"date": "2023-10-01", "UNRATE": 3.9, "CPIAUCSL": 307.696, "CPI_YoY_Inflation_Pct": 3.2513, "FEDFUNDS": 5.33, "has_nan": false, "missing_cols": []}, {"date": "2023-11-01", "UNRATE": 3.7, "CPIAUCSL": 308.148, "CPI_YoY_Inflation_Pct": 3.1333, "FEDFUNDS": 5.33, "has_nan": false, "missing_cols": []}, {"date": "2023-12-01", "UNRATE": 3.8, "CPIAUCSL": 308.741, "CPI_YoY_Inflation_Pct": 3.3159, "FEDFUNDS": 5.33, "has_nan": false, "missing_cols": []}, {"date": "2024-01-01", "UNRATE": 3.7, "CPIAUCSL": 309.698, "CPI_YoY_Inflation_Pct": 3.0883, "FEDFUNDS": 5.33, "has_nan": false, "missing_cols": []}, {"date": "2024-02-01", "UNRATE": 3.9, "CPIAUCSL": 310.967, "CPI_YoY_Inflation_Pct": 3.1571, "FEDFUNDS": 5.33, "has_nan": false, "missing_cols": []}, {"date": "2024-03-01", "UNRATE": 3.9, "CPIAUCSL": 312.345, "CPI_YoY_Inflation_Pct": 3.4868, "FEDFUNDS": 5.33, "has_nan": false, "missing_cols": []}, {"date": "2024-04-01", "UNRATE": 3.9, "CPIAUCSL": 313.023, "CPI_YoY_Inflation_Pct": 3.3608, "FEDFUNDS": 5.33, "has_nan": false, "missing_cols": []}, {"date": "2024-05-01", "UNRATE": 3.9, "CPIAUCSL": 313.175, "CPI_YoY_Inflation_Pct": 3.2443, "FEDFUNDS": 5.33, "has_nan": false, "missing_cols": []}, {"date": "2024-06-01", "UNRATE": 4.1, "CPIAUCSL": 313.044, "CPI_YoY_Inflation_Pct": 2.9703, "FEDFUNDS": 5.33, "has_nan": false, "missing_cols": []}, {"date": "2024-07-01", "UNRATE": 4.2, "CPIAUCSL": 313.569, "CPI_YoY_Inflation_Pct": 2.9415, "FEDFUNDS": 5.33, "has_nan": false, "missing_cols": []}, {"date": "2024-08-01", "UNRATE": 4.2, "CPIAUCSL": 314.062, "CPI_YoY_Inflation_Pct": 2.6071, "FEDFUNDS": 5.33, "has_nan": false, "missing_cols": []}, {"date": "2024-09-01", "UNRATE": 4.1, "CPIAUCSL": 314.732, "CPI_YoY_Inflation_Pct": 2.4265, "FEDFUNDS": 5.13, "has_nan": false, "missing_cols": []}, {"date": "2024-10-01", "UNRATE": 4.1, "CPIAUCSL": 315.631, "CPI_YoY_Inflation_Pct": 2.5788, "FEDFUNDS": 4.83, "has_nan": false, "missing_cols": []}, {"date": "2024-11-01", "UNRATE": 4.2, "CPIAUCSL": 316.528, "CPI_YoY_Inflation_Pct": 2.7195, "FEDFUNDS": 4.64, "has_nan": false, "missing_cols": []}, {"date": "2024-12-01", "UNRATE": 4.1, "CPIAUCSL": 317.604, "CPI_YoY_Inflation_Pct": 2.8707, "FEDFUNDS": 4.48, "has_nan": false, "missing_cols": []}, {"date": "2025-01-01", "UNRATE": 4.0, "CPIAUCSL": 318.961, "CPI_YoY_Inflation_Pct": 2.991, "FEDFUNDS": 4.33, "has_nan": false, "missing_cols": []}, {"date": "2025-02-01", "UNRATE": 4.2, "CPIAUCSL": 319.679, "CPI_YoY_Inflation_Pct": 2.8016, "FEDFUNDS": 4.33, "has_nan": false, "missing_cols": []}, {"date": "2025-03-01", "UNRATE": 4.2, "CPIAUCSL": 319.785, "CPI_YoY_Inflation_Pct": 2.382, "FEDFUNDS": 4.33, "has_nan": false, "missing_cols": []}, {"date": "2025-04-01", "UNRATE": 4.2, "CPIAUCSL": 320.302, "CPI_YoY_Inflation_Pct": 2.3254, "FEDFUNDS": 4.33, "has_nan": false, "missing_cols": []}, {"date": "2025-05-01", "UNRATE": 4.3, "CPIAUCSL": 320.62, "CPI_YoY_Inflation_Pct": 2.3773, "FEDFUNDS": 4.33, "has_nan": false, "missing_cols": []}, {"date": "2025-06-01", "UNRATE": 4.1, "CPIAUCSL": 321.435, "CPI_YoY_Inflation_Pct": 2.6805, "FEDFUNDS": 4.33, "has_nan": false, "missing_cols": []}, {"date": "2025-07-01", "UNRATE": 4.3, "CPIAUCSL": 322.169, "CPI_YoY_Inflation_Pct": 2.7426, "FEDFUNDS": 4.33, "has_nan": false, "missing_cols": []}, {"date": "2025-08-01", "UNRATE": 4.3, "CPIAUCSL": 323.291, "CPI_YoY_Inflation_Pct": 2.9386, "FEDFUNDS": 4.33, "has_nan": false, "missing_cols": []}, {"date": "2025-09-01", "UNRATE": 4.4, "CPIAUCSL": 324.245, "CPI_YoY_Inflation_Pct": 3.0226, "FEDFUNDS": 4.22, "has_nan": false, "missing_cols": []}, {"date": "2025-10-01", "UNRATE": null, "CPIAUCSL": null, "CPI_YoY_Inflation_Pct": null, "FEDFUNDS": 4.09, "has_nan": true, "missing_cols": ["UNRATE", "CPIAUCSL", "CPI_YoY_Inflation_Pct"]}, {"date": "2025-11-01", "UNRATE": 4.5, "CPIAUCSL": 325.063, "CPI_YoY_Inflation_Pct": 2.6964, "FEDFUNDS": 3.88, "has_nan": false, "missing_cols": []}, {"date": "2025-12-01", "UNRATE": 4.4, "CPIAUCSL": 326.031, "CPI_YoY_Inflation_Pct": 2.6533, "FEDFUNDS": 3.72, "has_nan": false, "missing_cols": []}, {"date": "2026-01-01", "UNRATE": 4.3, "CPIAUCSL": 326.588, "CPI_YoY_Inflation_Pct": 2.3912, "FEDFUNDS": 3.64, "has_nan": false, "missing_cols": []}, {"date": "2026-02-01", "UNRATE": 4.4, "CPIAUCSL": 327.46, "CPI_YoY_Inflation_Pct": 2.434, "FEDFUNDS": 3.64, "has_nan": false, "missing_cols": []}, {"date": "2026-03-01", "UNRATE": 4.3, "CPIAUCSL": 330.293, "CPI_YoY_Inflation_Pct": 3.286, "FEDFUNDS": 3.64, "has_nan": false, "missing_cols": []}, {"date": "2026-04-01", "UNRATE": 4.3, "CPIAUCSL": 332.407, "CPI_YoY_Inflation_Pct": 3.7792, "FEDFUNDS": 3.64, "has_nan": false, "missing_cols": []}, {"date": "2026-05-01", "UNRATE": 4.3, "CPIAUCSL": 333.979, "CPI_YoY_Inflation_Pct": 4.1666, "FEDFUNDS": 3.63, "has_nan": false, "missing_cols": []}, {"date": "2026-06-01", "UNRATE": 4.2, "CPIAUCSL": 332.568, "CPI_YoY_Inflation_Pct": 3.4635, "FEDFUNDS": 3.63, "has_nan": false, "missing_cols": []}, {"date": "2026-07-01", "UNRATE": 4.1, "CPIAUCSL": 332.813, "CPI_YoY_Inflation_Pct": 3.3039, "FEDFUNDS": 3.63, "has_nan": false, "missing_cols": []}, {"date": "2026-08-01", "UNRATE": 4.1, "CPIAUCSL": 334.131, "CPI_YoY_Inflation_Pct": 3.353, "FEDFUNDS": 3.63, "has_nan": false, "missing_cols": []}, {"date": "2026-09-01", "UNRATE": 4.2, "CPIAUCSL": 336.298, "CPI_YoY_Inflation_Pct": 3.7173, "FEDFUNDS": 3.75, "has_nan": false, "missing_cols": []}, {"date": "2026-10-01", "UNRATE": 4.1, "CPIAUCSL": 337.476, "CPI_YoY_Inflation_Pct": null, "FEDFUNDS": 3.88, "has_nan": true, "missing_cols": ["CPI_YoY_Inflation_Pct"]}, {"date": "2026-11-01", "UNRATE": 4.0, "CPIAUCSL": null, "CPI_YoY_Inflation_Pct": null, "FEDFUNDS": 3.88, "has_nan": true, "missing_cols": ["CPIAUCSL", "CPI_YoY_Inflation_Pct"]}]}</script>
+
+  <script>
+    (function () {
+      const payload = JSON.parse(document.getElementById("macro-data").textContent);
+      const rowsChrono = payload.rows; // Chronological order (2000-01-01 -> latest)
+      const summaryByMetric = Object.fromEntries(payload.summary.map((s) => [s.Metric, s]));
+
+      const fmt4 = (v) => (v === null || v === undefined ? null : Number(v).toFixed(4));
+
+      // 1. Populate Header & KPI Cards
+      document.getElementById("header-subtitle").textContent =
+        `Window: ${payload.date_start} to ${payload.date_end} (${payload.row_count} months)  |  Refreshed UTC: ${payload.generated_at_utc}`;
+
+      const kpiStrip = document.getElementById("kpi-strip");
+      const kpiMetrics = [
+        { key: "UNRATE", label: "UNRATE", suffix: "%" },
+        { key: "CPI_YoY_Inflation_Pct", label: "CPI YoY Inflation", suffix: "%" },
+        { key: "FEDFUNDS", label: "FEDFUNDS", suffix: "%" },
+      ];
+
+      kpiMetrics.forEach((m) => {
+        const s = summaryByMetric[m.key];
+        const card = document.createElement("div");
+        card.className = "kpi-card";
+        card.innerHTML = `
+          <div class="kpi-label">${m.label}</div>
+          <div class="kpi-value">${s && s.Latest_Value !== null ? fmt4(s.Latest_Value) + m.suffix : "NaN"}</div>
+          <div class="kpi-meta">${s ? s.Latest_Date : "N/A"} &bull; Mean: ${s && s.Mean !== null ? fmt4(s.Mean) + m.suffix : "N/A"}</div>
+        `;
+        kpiStrip.appendChild(card);
+      });
+
+      const nanCard = document.createElement("div");
+      nanCard.className = "kpi-card" + (payload.flagged_row_count > 0 ? " warn" : "");
+      nanCard.innerHTML = `
+        <div class="kpi-label">Missing-Value Audit</div>
+        <div class="kpi-value">${payload.flagged_row_count} Flagged Row${payload.flagged_row_count === 1 ? "" : "s"}</div>
+        <div class="kpi-meta">No silent drops &bull; See audit_log.txt</div>
+      `;
+      kpiStrip.appendChild(nanCard);
+
+      document.getElementById("row-count-pill").textContent = `${payload.row_count} rows`;
+      document.getElementById("nan-count-pill").textContent = `${payload.flagged_row_count} NaN row${payload.flagged_row_count === 1 ? "" : "s"}`;
+
+      // 2. Render Left Scrollable Table
+      let newestFirst = true;
+      const tbody = document.getElementById("table-body");
+      const nanOnlyToggle = document.getElementById("nan-only-toggle");
+      const dateFilterInput = document.getElementById("date-filter");
+      const sortBtn = document.getElementById("sort-toggle");
+      const visibleCountLabel = document.getElementById("visible-count-label");
+
+      function renderCell(val) {
+        if (val === null || val === undefined) {
+          return '<span class="nan-badge">NaN</span>';
+        }
+        return fmt4(val);
+      }
+
+      function renderTable() {
+        const onlyNan = nanOnlyToggle.checked;
+        const query = dateFilterInput.value.trim().toLowerCase();
+
+        let filtered = rowsChrono.filter((r) => {
+          if (onlyNan && !r.has_nan) return false;
+          if (query && !r.date.toLowerCase().includes(query)) return false;
+          return true;
+        });
+
+        if (newestFirst) {
+          filtered = filtered.slice().reverse();
+        }
+
+        const frag = document.createDocumentFragment();
+        filtered.forEach((r) => {
+          const tr = document.createElement("tr");
+          if (r.has_nan) {
+            tr.className = "nan-row";
+            tr.title = "Missing values in: " + r.missing_cols.join(", ");
+          }
+          const statusHtml = r.has_nan
+            ? `<span class="flag-nan" title="Missing: ${r.missing_cols.join(", ")}">NaN (${r.missing_cols.length})</span>`
+            : '<span class="flag-ok">OK</span>';
+
+          tr.innerHTML = `
+            <td>${r.date}</td>
+            <td>${renderCell(r.UNRATE)}</td>
+            <td>${renderCell(r.CPIAUCSL)}</td>
+            <td>${renderCell(r.CPI_YoY_Inflation_Pct)}</td>
+            <td>${renderCell(r.FEDFUNDS)}</td>
+            <td>${statusHtml}</td>
+          `;
+          frag.appendChild(tr);
+        });
+
+        tbody.innerHTML = "";
+        tbody.appendChild(frag);
+        visibleCountLabel.textContent = `Showing ${filtered.length} of ${payload.row_count} months`;
+      }
+
+      nanOnlyToggle.addEventListener("change", renderTable);
+      dateFilterInput.addEventListener("input", renderTable);
+      sortBtn.addEventListener("click", () => {
+        newestFirst = !newestFirst;
+        sortBtn.textContent = newestFirst ? "Sort: Newest first" : "Sort: Oldest first";
+        renderTable();
+      });
+
+      renderTable();
+
+      // 3. Render Interactive Plotly Chart
+      const chartEl = document.getElementById("macro-chart");
+      if (typeof Plotly === "undefined") {
+        chartEl.innerHTML =
+          '<div style="padding:24px;color:#b91c1c;font-weight:600;">Plotly.js could not be loaded from CDN (check internet connectivity). All monthly data remains available in the table on the left.</div>';
+        return;
+      }
+
+      const dates = rowsChrono.map((r) => r.date);
+
+      const seriesDefs = [
+        {
+          id: "UNRATE",
+          name: "Unemployment Rate (UNRATE)",
+          color: "#1f4e78",
+        },
+        {
+          id: "CPI_YoY_Inflation_Pct",
+          name: "CPI YoY Inflation (CPI_YoY_Inflation_Pct)",
+          color: "#c0392b",
+        },
+        {
+          id: "FEDFUNDS",
+          name: "Effective Federal Funds Rate (FEDFUNDS)",
+          color: "#1e8449",
+        },
+      ];
+
+      const traces = seriesDefs.map((s) => ({
+        x: dates,
+        y: rowsChrono.map((r) => r[s.id]),
+        type: "scatter",
+        mode: "lines",
+        name: s.name,
+        connectgaps: false,
+        line: { color: s.color, width: 2.2 },
+        hovertemplate: `${s.id}: <b>%{y:.4f}%</b><extra></extra>`,
+      }));
+
+      const layout = {
+        margin: { l: 56, r: 22, t: 46, b: 44 },
+        hovermode: "x unified",
+        paper_bgcolor: "#ffffff",
+        plot_bgcolor: "#ffffff",
+        legend: {
+          orientation: "h",
+          yanchor: "bottom",
+          y: 1.02,
+          xanchor: "left",
+          x: 0,
+          font: { size: 11 },
+        },
+        xaxis: {
+          title: { text: "Observation Date", font: { size: 12 } },
+          showgrid: true,
+          gridcolor: "#e8edf4",
+          rangeselector: {
+            buttons: [
+              { count: 5, label: "5Y", step: "year", stepmode: "backward" },
+              { count: 10, label: "10Y", step: "year", stepmode: "backward" },
+              { step: "all", label: "All" },
+            ],
+            x: 1,
+            xanchor: "right",
+            y: 1.12,
+          },
+        },
+        yaxis: {
+          title: { text: "Percent (%)", font: { size: 12 } },
+          showgrid: true,
+          gridcolor: "#e8edf4",
+          zeroline: true,
+          zerolinecolor: "#6b7280",
+          zerolinewidth: 1,
+          tickformat: ".2f",
+        },
+        shapes: [
+          {
+            type: "line",
+            xref: "paper",
+            x0: 0,
+            x1: 1,
+            yref: "y",
+            y0: 2.0,
+            y1: 2.0,
+            line: { color: "rgba(192, 57, 43, 0.45)", width: 1.2, dash: "dash" },
+          },
+        ],
+      };
+
+      const config = {
+        responsive: true,
+        displaylogo: false,
+        modeBarButtonsToRemove: ["lasso2d", "select2d"],
+      };
+
+      Plotly.newPlot(chartEl, traces, layout, config);
+
+      // Wire checkboxes to toggle traces cleanly
+      seriesDefs.forEach((s, idx) => {
+        const cb = document.getElementById("toggle-" + s.id);
+        cb.addEventListener("change", () => {
+          Plotly.restyle(chartEl, { visible: cb.checked ? true : "legendonly" }, [idx]);
+        });
+      });
+
+      // Keep checkboxes in sync if a user toggles a series directly via Plotly legend click
+      chartEl.on("plotly_legendclick", (ev) => {
+        const idx = ev.curveNumber;
+        if (idx >= 0 && idx < seriesDefs.length) {
+          const cb = document.getElementById("toggle-" + seriesDefs[idx].id);
+          const currentlyVisible = chartEl.data[idx].visible !== "legendonly" && chartEl.data[idx].visible !== false;
+          cb.checked = !currentlyVisible;
+        }
+      });
+
+      window.addEventListener("resize", () => {
+        Plotly.Plots.resize(chartEl);
+      });
+    })();
+  </script>
+</body>
+</html>
